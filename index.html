@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Пандора 3D — Прототип полёта и ходьбы</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      background: #040b10;
+      color: #e6fffa;
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    #errorBox {
+      position: fixed;
+      inset: 20px;
+      z-index: 50;
+      display: none;
+      background: rgba(69, 10, 10, 0.94);
+      border: 2px solid #f87171;
+      border-radius: 10px;
+      padding: 18px;
+      color: #fee2e2;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      overflow: auto;
+    }
+
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .pill {
+      background: rgba(6, 22, 30, 0.78);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    #settingsToggle {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 20;
+      background: rgba(14, 116, 144, 0.9);
+      color: #ecfeff;
+      border: 1px solid #22d3ee;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #settingsToggle:hover { background: #0891b2; }
+
+    #settingsPanel {
+      position: fixed;
+      top: 54px;
+      right: 14px;
+      width: 260px;
+      z-index: 20;
+      background: rgba(6, 22, 30, 0.92);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      border-radius: 10px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+    #settingsPanel.open { display: flex; }
+    .setting-row { display: flex; flex-direction: column; gap: 4px; }
+    .setting-label { display: flex; justify-content: space-between; color: #bae6fd; }
+    input[type="range"] { width: 100%; accent-color: #22d3ee; cursor: pointer; }
+
+    #hint {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(6, 22, 30, 0.75);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: #99f6e4;
+      text-align: center;
+      pointer-events: none;
+      max-width: 94vw;
+    }
+  </style>
+</head>
+<body>
+  <div id="errorBox"></div>
+
+  <div id="hud">
+    <div class="pill">Режим: <span id="modeLabel">Ходьба</span> (F)</div>
+    <div class="pill">FPS: <span id="fpsLabel">60</span></div>
+    <div class="pill">Объектов: <span id="visLabel">0</span></div>
+  </div>
+
+  <button id="settingsToggle">Настройки</button>
+
+  <div id="settingsPanel">
+    <div class="setting-row">
+      <div class="setting-label"><span>Чувствительность мыши</span><span id="sensVal">1.0</span></div>
+      <input id="sensSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label"><span>Скорость ходьбы</span><span id="walkVal">8.0</span></div>
+      <input id="walkSlider" type="range" min="3" max="18" step="0.5" value="8.0" />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label"><span>Скорость полёта</span><span id="flyVal">16.0</span></div>
+      <input id="flySlider" type="range" min="6" max="36" step="1" value="16.0" />
+    </div>
+  </div>
+
+  <div id="hint">
+    WASD — движение &nbsp;|&nbsp; Мышь — обзор (клик по экрану для захвата) &nbsp;|&nbsp; Space — прыжок / подъём &nbsp;|&nbsp; Shift — ускорение &nbsp;|&nbsp; F — полёт
+  </div>
+
+  <script>
+    const errorBox = document.getElementById("errorBox");
+    function showError(msg) {
+      errorBox.style.display = "block";
+      errorBox.textContent = "Ошибка запуска игры:\n\n" + msg;
+    }
+    window.addEventListener("error", (e) => {
+      showError((e.message || "Неизвестная ошибка") + "\n" + (e.filename || "") + ":" + (e.lineno || ""));
+    });
+    window.addEventListener("unhandledrejection", (e) => {
+      showError("Ошибка загрузки модуля:\n" + (e.reason && e.reason.message ? e.reason.message : String(e.reason)));
+    });
+  </script>
+
+  <script type="module">
+    async function loadThree() {
+      const urls = [
+        "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "https://esm.sh/three@0.169.0"
+      ];
+      let lastErr = null;
+      for (const url of urls) {
+        try {
+          return await import(url);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw new Error("Не удалось загрузить библиотеку Three.js ни с одного CDN. Проверьте интернет или блокировщики.\n" + (lastErr ? lastErr.message : ""));
+    }
+
+    const THREE = await loadThree();
+
+    const config = {
+      mouseSensitivity: 1.0,
+      walkSpeed: 8.0,
+      flySpeed: 16.0,
+      sprintMultiplier: 1.75,
+      cullDistance: 85,
+      loadDistance: 72
+    };
+
+    const modeLabel = document.getElementById("modeLabel");
+    const fpsLabel = document.getElementById("fpsLabel");
+    const visLabel = document.getElementById("visLabel");
+    const settingsToggle = document.getElementById("settingsToggle");
+    const settingsPanel = document.getElementById("settingsPanel");
+
+    const bindSlider = (id, valId, key, digits = 1) => {
+      const slider = document.getElementById(id);
+      const label = document.getElementById(valId);
+      slider.addEventListener("input", () => {
+        config[key] = parseFloat(slider.value);
+        label.textContent = config[key].toFixed(digits);
+      });
+    };
+    bindSlider("sensSlider", "sensVal", "mouseSensitivity", 1);
+    bindSlider("walkSlider", "walkVal", "walkSpeed", 1);
+    bindSlider("flySlider", "flyVal", "flySpeed", 1);
+
+    settingsToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      settingsPanel.classList.toggle("open");
+    });
+    settingsPanel.addEventListener("mousedown", (e) => e.stopPropagation());
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05131a);
+    scene.fog = new THREE.FogExp2(0x061922, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 160);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    document.body.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x0f292e, 1.05);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xa5f3fc, 1.1);
+    dirLight.position.set(25, 45, 20);
+    scene.add(dirLight);
+
+    const groundGeo = new THREE.CircleGeometry(95, 48);
+    groundGeo.rotateX(-Math.PI / 2);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x0b2c33,
+      roughness: 0.85,
+      metalness: 0.08
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    scene.add(ground);
+
+    const gridHelper = new THREE.PolarGridHelper(90, 12, 8, 48, 0x164e63, 0x0e3a48);
+    gridHelper.position.y = 0.02;
+    scene.add(gridHelper);
+
+    const avatar = new THREE.Group();
+    avatar.position.set(0, 0, 0);
+    scene.add(avatar);
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.55 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x0b192c, roughness: 0.8 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.85, 4, 8), skinMat);
+    torso.position.y = 1.25;
+    avatar.add(torso);
+
+    const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.66), glowMat);
+    chestStripe.position.set(0, 1.3, 0);
+    avatar.add(chestStripe);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 2.02, 0);
+    avatar.add(headGroup);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), skinMat);
+    headGroup.add(head);
+
+    const eyeGeo = new THREE.SphereGeometry(0.045, 6, 6);
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.position.set(-0.1, 0.03, 0.24);
+    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+    rightEye.position.set(0.1, 0.03, 0.24);
+    headGroup.add(leftEye, rightEye);
+
+    const braid = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.8, 6), hairMat);
+    braid.position.set(0, -0.25, -0.32);
+    braid.rotation.x = 0.35;
+    headGroup.add(braid);
+
+    const legGeo = new THREE.CapsuleGeometry(0.11, 0.65, 4, 6);
+    const leftLeg = new THREE.Mesh(legGeo, skinMat);
+    leftLeg.position.set(-0.16, 0.45, 0);
+    const rightLeg = new THREE.Mesh(legGeo, skinMat);
+    rightLeg.position.set(0.16, 0.45, 0);
+    avatar.add(leftLeg, rightLeg);
+
+    const armGeo = new THREE.CapsuleGeometry(0.085, 0.58, 4, 6);
+    const leftArm = new THREE.Mesh(armGeo, skinMat);
+    leftArm.position.set(-0.44, 1.32, 0);
+    const rightArm = new THREE.Mesh(armGeo, skinMat);
+    rightArm.position.set(0.44, 1.32, 0);
+    avatar.add(leftArm, rightArm);
+
+    const obstacles = [];
+    const trunkGeo = new THREE.CylinderGeometry(0.75, 1.05, 8, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x0d2b36, roughness: 0.75 });
+    const ringGeo = new THREE.TorusGeometry(1.15, 0.08, 6, 16);
+    ringGeo.rotateX(Math.PI / 2);
+
+    const ringColors = [0x2dd4bf, 0xa855f7, 0x38bdf8];
+
+    for (let i = 0; i < 24; i++) {
+      const angle = (i / 24) * Math.PI * 2 + (i % 3) * 0.12;
+      const radius = 14 + (i % 4) * 14;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const heightScale = 0.8 + (i % 4) * 0.35;
+
+      const treeGroup = new THREE.Group();
+      treeGroup.position.set(x, 0, z);
+
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.scale.set(1, heightScale, 1);
+      trunk.position.y = 4 * heightScale;
+      treeGroup.add(trunk);
+
+      const ringMat = new THREE.MeshBasicMaterial({ color: ringColors[i % ringColors.length] });
+      const ring1 = new THREE.Mesh(ringGeo, ringMat);
+      ring1.position.y = 2.4 * heightScale;
+      const ring2 = new THREE.Mesh(ringGeo, ringMat);
+      ring2.scale.setScalar(0.8);
+      ring2.position.y = 4.6 * heightScale;
+      treeGroup.add(ring1, ring2);
+
+      scene.add(treeGroup);
+      obstacles.push({ group: treeGroup, x, z, radius: 1.15 });
+    }
+
+    const worldProps = [];
+    const propGeo = new THREE.OctahedronGeometry(0.45, 0);
+    const propMat = new THREE.MeshBasicMaterial({ color: 0x5eead4 });
+
+    for (let i = 0; i < 90; i++) {
+      const angle = i * 2.39996;
+      const dist = 6 + Math.sqrt(i) * 7.5;
+      const px = Math.cos(angle) * dist;
+      const pz = Math.sin(angle) * dist;
+      const py = 1.2 + (i % 7) * 1.4;
+
+      const mesh = new THREE.Mesh(propGeo, propMat);
+      mesh.position.set(px, py, pz);
+      mesh.scale.setScalar(0.001);
+      mesh.visible = false;
+      scene.add(mesh);
+
+      worldProps.push({
+        mesh,
+        baseX: px,
+        baseY: py,
+        baseZ: pz,
+        loadProgress: 0,
+        phase: i * 0.6
+      });
+    }
+
+    const keys = new Set();
+    let isFlying = false;
+    let yaw = 0;
+    let pitch = 0.25;
+    let isDragging = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+
+    const velocity = new THREE.Vector3();
+    let verticalVel = 0;
+    let isGrounded = true;
+    let avatarYaw = 0;
+    let walkCycle = 0;
+
+    function setFlightMode(nextFly) {
+      isFlying = nextFly;
+      modeLabel.textContent = isFlying ? "Полёт" : "Ходьба";
+      if (isFlying) {
+        verticalVel = 0;
+        isGrounded = false;
+        if (avatar.position.y < 1.2) {
+          avatar.position.y = 1.2;
+        }
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      const code = e.code;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
+        e.preventDefault();
+      }
+      if (!e.repeat && code === "KeyF") {
+        setFlightMode(!isFlying);
+      }
+      if (!e.repeat && code === "Space" && !isFlying && isGrounded) {
+        verticalVel = 7.2;
+        isGrounded = false;
+      }
+      keys.add(code);
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys.delete(e.code);
+    });
+
+    renderer.domElement.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      isDragging = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+        try {
+          renderer.domElement.requestPointerLock();
+        } catch (_) {}
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      isDragging = false;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      let dx = 0;
+      let dy = 0;
+      if (document.pointerLockElement === renderer.domElement) {
+        dx = e.movementX || 0;
+        dy = e.movementY || 0;
+      } else if (isDragging) {
+        dx = e.clientX - lastMouseX;
+        dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      } else {
+        return;
+      }
+
+      const sens = 0.0024 * config.mouseSensitivity;
+      yaw -= dx * sens;
+      pitch = THREE.MathUtils.clamp(pitch + dy * sens, -0.35, 1.15);
+    });
+
+    window.addEventListener("resize", () => {
