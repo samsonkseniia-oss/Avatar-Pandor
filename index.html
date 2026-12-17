@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Пандора 3D — Автономный прототип</title>
+  <title>Пандора 3D — Реалистичный прототип</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       overflow: hidden;
-      background: #040b10;
+      background: #030a10;
       color: #e6fffa;
       font-family: system-ui, -apple-system, sans-serif;
       user-select: none;
@@ -27,12 +27,13 @@
       pointer-events: none;
     }
     .pill {
-      background: rgba(6, 22, 30, 0.82);
-      border: 1px solid rgba(34, 211, 238, 0.4);
-      border-radius: 8px;
-      padding: 6px 10px;
+      background: rgba(5, 18, 28, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 6px 12px;
       font-size: 13px;
       font-weight: 600;
+      backdrop-filter: blur(6px);
     }
 
     #settingsToggle {
@@ -40,31 +41,32 @@
       top: 14px;
       right: 14px;
       z-index: 20;
-      background: rgba(14, 116, 144, 0.92);
+      background: rgba(14, 116, 144, 0.85);
       color: #ecfeff;
-      border: 1px solid #22d3ee;
-      border-radius: 8px;
-      padding: 7px 12px;
+      border: 1px solid #38bdf8;
+      border-radius: 10px;
+      padding: 7px 14px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
     }
-    #settingsToggle:hover { background: #0891b2; }
+    #settingsToggle:hover { background: #0284c7; }
 
     #settingsPanel {
       position: fixed;
-      top: 54px;
+      top: 56px;
       right: 14px;
       width: 260px;
       z-index: 20;
-      background: rgba(6, 22, 30, 0.94);
-      border: 1px solid rgba(34, 211, 238, 0.45);
-      border-radius: 10px;
-      padding: 12px;
+      background: rgba(5, 18, 28, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 14px;
       display: none;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
       font-size: 13px;
+      backdrop-filter: blur(8px);
     }
     #settingsPanel.open { display: flex; }
     .setting-row { display: flex; flex-direction: column; gap: 4px; }
@@ -76,15 +78,16 @@
       bottom: 14px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(6, 22, 30, 0.8);
-      border: 1px solid rgba(34, 211, 238, 0.3);
-      border-radius: 8px;
+      background: rgba(5, 18, 28, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
       padding: 7px 14px;
       font-size: 12px;
       color: #99f6e4;
       text-align: center;
       pointer-events: none;
       max-width: 94vw;
+      backdrop-filter: blur(6px);
     }
   </style>
 </head>
@@ -136,7 +139,7 @@
         walkSpeed: 9.0,
         flySpeed: 18.0,
         sprintMultiplier: 1.75,
-        cullDistance: 85
+        cullDistance: 95
       };
 
       function bindSlider(id, valId, key) {
@@ -170,8 +173,8 @@
       resize();
 
       // --- Состояние игрока и камеры ---
-      const avatar = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, radius: 0.55 };
-      const cam = { x: 0, y: 4, z: 8, yaw: 0, pitch: 0.25 };
+      const avatar = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, radius: 0.6 };
+      const cam = { x: 0, y: 4, z: 8, yaw: 0, pitch: 0.22 };
       let isFlying = false;
       let isGrounded = true;
       let walkCycle = 0;
@@ -188,22 +191,19 @@
         if (!e.repeat && code === "KeyF") {
           isFlying = !isFlying;
           modeLabel.textContent = isFlying ? "Полёт" : "Ходьба";
-          if (isFlying && avatar.y < 1.2) {
-            avatar.y = 1.2;
+          if (isFlying && avatar.y < 1.5) {
+            avatar.y = 1.5;
             avatar.vy = 0;
             isGrounded = false;
           }
         }
         if (!e.repeat && code === "Space" && !isFlying && isGrounded) {
-          avatar.vy = 7.8;
+          avatar.vy = 8.0;
           isGrounded = false;
         }
         keys[code] = true;
       });
-
-      window.addEventListener("keyup", function (e) {
-        keys[e.code] = false;
-      });
+      window.addEventListener("keyup", function (e) { keys[e.code] = false; });
 
       canvas.addEventListener("mousedown", function (e) {
         if (e.button !== 0) return;
@@ -214,389 +214,11 @@
           try { canvas.requestPointerLock(); } catch (_) {}
         }
       });
-
       window.addEventListener("mouseup", function () { isDragging = false; });
 
       window.addEventListener("mousemove", function (e) {
         let dx = 0, dy = 0;
         if (document.pointerLockElement === canvas) {
           dx = e.movementX || 0;
-          dy = e.movementY || 0;
-        } else if (isDragging) {
-          dx = e.clientX - lastX;
-          dy = e.clientY - lastY;
-          lastX = e.clientX;
-          lastY = e.clientY;
-        } else {
-          return;
-        }
-        const sens = 0.0028 * config.mouseSensitivity;
-        cam.yaw -= dx * sens;
-        cam.pitch = Math.max(-0.25, Math.min(1.05, cam.pitch + dy * sens));
-      });
+          dy
 
-      // --- Объекты мира (колонны-деревья и парящие кристаллы) ---
-      const trees = [];
-      const colors = ["#2dd4bf", "#a855f7", "#38bdf8"];
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2 + (i % 3) * 0.12;
-        const r = 14 + (i % 4) * 14;
-        trees.push({
-          x: Math.cos(a) * r,
-          z: Math.sin(a) * r,
-          h: 7 + (i % 4) * 2.5,
-          radius: 1.15,
-          glow: colors[i % colors.length]
-        });
-      }
-
-      const crystals = [];
-      for (let i = 0; i < 60; i++) {
-        const a = i * 2.39996;
-        const d = 8 + Math.sqrt(i) * 8;
-        crystals.push({
-          x: Math.cos(a) * d,
-          y: 1.5 + (i % 6) * 1.6,
-          z: Math.sin(a) * d,
-          phase: i * 0.7,
-          color: colors[i % colors.length]
-        });
-      }
-
-      // --- 3D проекция ---
-      function project(wx, wy, wz) {
-        const dx = wx - cam.x;
-        const dy = wy - cam.y;
-        const dz = wz - cam.z;
-
-        const cosY = Math.cos(-cam.yaw);
-        const sinY = Math.sin(-cam.yaw);
-        const rx = dx * cosY - dz * sinY;
-        const rz = dx * sinY + dz * cosY;
-
-        const cosP = Math.cos(-cam.pitch);
-        const sinP = Math.sin(-cam.pitch);
-        const ry = dy * cosP - rz * sinP;
-        const cz = dy * sinP + rz * cosP;
-
-        if (cz >= -0.25) return null; // позади камеры
-        const fov = Math.min(width, height) * 0.95;
-        const depth = -cz;
-        return {
-          x: width * 0.5 + (rx / depth) * fov,
-          y: height * 0.5 - (ry / depth) * fov,
-          depth: depth,
-          scale: fov / depth
-        };
-      }
-
-      function resolveCollisions() {
-        const maxR = 88;
-        for (let i = 0; i < trees.length; i++) {
-          const t = trees[i];
-          if (avatar.y <= t.h + 0.5) {
-            const dx = avatar.x - t.x;
-            const dz = avatar.z - t.z;
-            const dist = Math.hypot(dx, dz);
-            const minD = avatar.radius + t.radius;
-            if (dist < minD && dist > 0.001) {
-              const push = minD - dist;
-              avatar.x += (dx / dist) * push;
-              avatar.z += (dz / dist) * push;
-            }
-          }
-        }
-        const r = Math.hypot(avatar.x, avatar.z);
-        if (r > maxR) {
-          avatar.x = (avatar.x / r) * maxR;
-          avatar.z = (avatar.z / r) * maxR;
-        }
-        if (avatar.y < 0) {
-          avatar.y = 0;
-          avatar.vy = 0;
-          isGrounded = true;
-        }
-        if (avatar.y > 40) avatar.y = 40;
-      }
-
-      function update(dt) {
-        const sprint = (keys.ShiftLeft || keys.ShiftRight) ? config.sprintMultiplier : 1.0;
-        const speed = (isFlying ? config.flySpeed : config.walkSpeed) * sprint;
-
-        const fx = -Math.sin(cam.yaw);
-        const fz = -Math.cos(cam.yaw);
-        const rx = Math.cos(cam.yaw);
-        const rz = -Math.sin(cam.yaw);
-
-        let mf = 0, mr = 0;
-        if (keys.KeyW || keys.ArrowUp) mf += 1;
-        if (keys.KeyS || keys.ArrowDown) mf -= 1;
-        if (keys.KeyD || keys.ArrowRight) mr += 1;
-        if (keys.KeyA || keys.ArrowLeft) mr -= 1;
-
-        let tvx = 0, tvz = 0;
-        if (mf !== 0 || mr !== 0) {
-          tvx = fx * mf + rx * mr;
-          tvz = fz * mf + rz * mr;
-          const len = Math.hypot(tvx, tvz);
-          if (len > 0) {
-            tvx = (tvx / len) * speed;
-            tvz = (tvz / len) * speed;
-          }
-        }
-
-        const smooth = 1 - Math.exp(-(isFlying ? 6.5 : 11) * dt);
-        avatar.vx += (tvx - avatar.vx) * smooth;
-        avatar.vz += (tvz - avatar.vz) * smooth;
-
-        if (isFlying) {
-          let lift = 0;
-          if (keys.Space) lift += 1;
-          if (keys.KeyC || keys.ControlLeft) lift -= 1;
-          const tvy = lift * config.flySpeed * 0.75 * sprint;
-          avatar.vy += (tvy - avatar.vy) * smooth;
-          avatar.y += avatar.vy * dt;
-        } else {
-          avatar.vy -= 18 * dt;
-          avatar.y += avatar.vy * dt;
-        }
-
-        avatar.x += avatar.vx * dt;
-        avatar.z += avatar.vz * dt;
-        resolveCollisions();
-
-        const hs = Math.hypot(avatar.vx, avatar.vz);
-        if (hs > 0.25) {
-          const targetYaw = Math.atan2(avatar.vx, avatar.vz);
-          let diff = targetYaw - avatar.yaw;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          avatar.yaw += diff * (1 - Math.exp(-12 * dt));
-        }
-        if (!isFlying && isGrounded && hs > 0.2) {
-          walkCycle += dt * hs * 1.4;
-        }
-
-        // Плавная камера от третьего лица
-        const dist = isFlying ? 8.5 : 6.8;
-        const hd = Math.cos(cam.pitch) * dist;
-        const vd = Math.sin(cam.pitch) * dist;
-        const dx = avatar.x + Math.sin(cam.yaw) * hd;
-        const dy = Math.max(0.9, avatar.y + 2.1 + vd);
-        const dz = avatar.z + Math.cos(cam.yaw) * hd;
-        const cs = 1 - Math.exp(-10 * dt);
-        cam.x += (dx - cam.x) * cs;
-        cam.y += (dy - cam.y) * cs;
-        cam.z += (dz - cam.z) * cs;
-      }
-
-      function drawGroundGrid() {
-        const horizon = height * 0.5 + Math.sin(cam.pitch) * (height * 0.45);
-        const grad = ctx.createLinearGradient(0, 0, 0, height);
-        grad.addColorStop(0, "#041018");
-        grad.addColorStop(Math.max(0.1, Math.min(0.85, horizon / height)), "#082530");
-        grad.addColorStop(1, "#051920");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, width, height);
-
-        ctx.strokeStyle = "rgba(34, 211, 238, 0.16)";
-        ctx.lineWidth = 1;
-        const step = 8;
-        const range = 64;
-        const bx = Math.floor(avatar.x / step) * step;
-        const bz = Math.floor(avatar.z / step) * step;
-
-        for (let x = bx - range; x <= bx + range; x += step) {
-          const p1 = project(x, 0, bz - range);
-          const p2 = project(x, 0, bz + range);
-          if (p1 && p2) {
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.stroke();
-          }
-        }
-        for (let z = bz - range; z <= bz + range; z += step) {
-          const p1 = project(bx - range, 0, z);
-          const p2 = project(bx + range, 0, z);
-          if (p1 && p2) {
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.stroke();
-          }
-        }
-      }
-
-      function drawAvatar(drawList) {
-        const shadow = project(avatar.x, 0.03, avatar.z);
-        if (shadow) {
-          drawList.push({
-            depth: shadow.depth + 0.1,
-            draw: function () {
-              ctx.fillStyle = "rgba(0,0,0,0.38)";
-              ctx.beginPath();
-              ctx.ellipse(shadow.x, shadow.y, 0.65 * shadow.scale, 0.25 * shadow.scale, 0, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          });
-        }
-
-        const base = project(avatar.x, avatar.y + 1.0, avatar.z);
-        if (!base) return;
-        const swing = (!isFlying && isGrounded && Math.hypot(avatar.vx, avatar.vz) > 0.2) ? Math.sin(walkCycle) * 0.28 : 0;
-
-        drawList.push({
-          depth: base.depth,
-          draw: function () {
-            const s = base.scale;
-            const x = base.x;
-            const y = base.y;
-
-            // Ноги
-            ctx.strokeStyle = "#0369a1";
-            ctx.lineWidth = Math.max(2, 0.22 * s);
-            ctx.lineCap = "round";
-            ctx.beginPath();
-            ctx.moveTo(x - 0.16 * s, y + 0.2 * s);
-            ctx.lineTo(x - 0.16 * s, y + (0.95 + swing) * s);
-            ctx.moveTo(x + 0.16 * s, y + 0.2 * s);
-            ctx.lineTo(x + 0.16 * s, y + (0.95 - swing) * s);
-            ctx.stroke();
-
-            // Туловище
-            ctx.fillStyle = "#0284c7";
-            ctx.beginPath();
-            ctx.roundRect(x - 0.34 * s, y - 0.55 * s, 0.68 * s, 0.85 * s, 0.18 * s);
-            ctx.fill();
-
-            // Биолюминесцентная полоса
-            ctx.fillStyle = "#22d3ee";
-            ctx.fillRect(x - 0.06 * s, y - 0.45 * s, 0.12 * s, 0.58 * s);
-
-            // Руки (в полёте шире в стороны)
-            ctx.strokeStyle = "#0284c7";
-            ctx.lineWidth = Math.max(2, 0.16 * s);
-            const armSpread = isFlying ? 0.82 : 0.48;
-            ctx.beginPath();
-            ctx.moveTo(x - 0.34 * s, y - 0.42 * s);
-            ctx.lineTo(x - armSpread * s, y + (isFlying ? -0.15 : 0.15 - swing * 0.6) * s);
-            ctx.moveTo(x + 0.34 * s, y - 0.42 * s);
-            ctx.lineTo(x + armSpread * s, y + (isFlying ? -0.15 : 0.15 + swing * 0.6) * s);
-            ctx.stroke();
-
-            // Голова
-            ctx.fillStyle = "#38bdf8";
-            ctx.beginPath();
-            ctx.arc(x, y - 0.85 * s, 0.28 * s, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Коса
-            ctx.strokeStyle = "#0b192c";
-            ctx.lineWidth = Math.max(2, 0.09 * s);
-            ctx.beginPath();
-            ctx.moveTo(x, y - 0.72 * s);
-            ctx.lineTo(x, y - 0.12 * s);
-            ctx.stroke();
-
-            // Светящиеся жёлтые глаза
-            ctx.fillStyle = "#fde047";
-            ctx.beginPath();
-            ctx.arc(x - 0.09 * s, y - 0.87 * s, Math.max(1.2, 0.045 * s), 0, Math.PI * 2);
-            ctx.arc(x + 0.09 * s, y - 0.87 * s, Math.max(1.2, 0.045 * s), 0, Math.PI * 2);
-            ctx.fill();
-          }
-        });
-      }
-
-      let lastTime = performance.now();
-      let fpsAccum = 0, fpsFrames = 0;
-
-      function loop(now) {
-        requestAnimationFrame(loop);
-        const rawDt = (now - lastTime) / 1000;
-        lastTime = now;
-        const dt = Math.min(rawDt, 0.05);
-        const elapsed = now / 1000;
-
-        update(dt);
-        drawGroundGrid();
-
-        const drawList = [];
-        let activeCount = 0;
-
-        for (let i = 0; i < trees.length; i++) {
-          const t = trees[i];
-          const d = Math.hypot(t.x - avatar.x, t.z - avatar.z);
-          if (d > config.cullDistance) continue;
-          const pBase = project(t.x, 0, t.z);
-          const pTop = project(t.x, t.h, t.z);
-          if (!pBase || !pTop) continue;
-          activeCount++;
-          drawList.push({
-            depth: pBase.depth,
-            draw: function () {
-              const w = Math.max(4, t.radius * 1.15 * pBase.scale);
-              ctx.fillStyle = "#0d2b36";
-              ctx.fillRect(pTop.x - w * 0.5, pTop.y, w, Math.max(2, pBase.y - pTop.y));
-              ctx.strokeStyle = t.glow;
-              ctx.lineWidth = Math.max(1.5, 0.14 * pBase.scale);
-              const r1y = pBase.y - (pBase.y - pTop.y) * 0.35;
-              const r2y = pBase.y - (pBase.y - pTop.y) * 0.72;
-              ctx.beginPath();
-              ctx.ellipse(pTop.x, r1y, w * 0.9, Math.max(2, w * 0.22), 0, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.beginPath();
-              ctx.ellipse(pTop.x, r2y, w * 0.75, Math.max(2, w * 0.18), 0, 0, Math.PI * 2);
-              ctx.stroke();
-            }
-          });
-        }
-
-        for (let i = 0; i < crystals.length; i++) {
-          const c = crystals[i];
-          const d = Math.hypot(c.x - avatar.x, c.z - avatar.z);
-          if (d > config.cullDistance) continue;
-          const py = c.y + Math.sin(elapsed * 2 + c.phase) * 0.3;
-          const p = project(c.x, py, c.z);
-          if (!p) continue;
-          activeCount++;
-          drawList.push({
-            depth: p.depth,
-            draw: function () {
-              const sz = Math.max(2, 0.35 * p.scale);
-              ctx.fillStyle = c.color;
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y - sz);
-              ctx.lineTo(p.x + sz * 0.7, p.y);
-              ctx.lineTo(p.x, p.y + sz);
-              ctx.lineTo(p.x - sz * 0.7, p.y);
-              ctx.closePath();
-              ctx.fill();
-            }
-          });
-        }
-
-        drawAvatar(drawList);
-        drawList.sort(function (a, b) { return b.depth - a.depth; });
-        for (let i = 0; i < drawList.length; i++) {
-          drawList[i].draw();
-        }
-
-        visLabel.textContent = String(activeCount);
-        altLabel.textContent = avatar.y.toFixed(1);
-
-        fpsAccum += rawDt;
-        fpsFrames++;
-        if (fpsAccum >= 0.4) {
-          fpsLabel.textContent = String(Math.round(fpsFrames / fpsAccum));
-          fpsAccum = 0;
-          fpsFrames = 0;
-        }
-      }
-
-      requestAnimationFrame(loop);
-    })();
-  </script>
-</body>
-</html>
